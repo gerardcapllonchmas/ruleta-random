@@ -1,0 +1,418 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Random Wheel</title>
+
+<style>
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  min-height:100vh;
+  background:#101014;
+  color:white;
+  font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+}
+
+main{
+  max-width:500px;
+  margin:auto;
+  padding:35px 20px;
+}
+
+h1{
+  font-size:38px;
+  letter-spacing:-1.8px;
+  margin-bottom:5px;
+}
+
+p{color:#999}
+
+.panel{
+  background:#202024;
+  padding:20px;
+  border-radius:24px;
+  margin-top:25px;
+}
+
+.entry{
+  display:flex;
+  gap:8px;
+}
+
+input{
+  width:100%;
+  min-width:0;
+  background:#333338;
+  border:none;
+  border-radius:12px;
+  padding:14px;
+  color:white;
+  font-size:16px;
+}
+
+button{
+  border:none;
+  border-radius:12px;
+  padding:14px;
+  font-size:16px;
+  font-weight:600;
+  cursor:pointer;
+}
+
+.add{
+  background:#0a84ff;
+  color:white;
+}
+
+.option{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  background:#2c2c30;
+  border-radius:12px;
+  margin-top:10px;
+  padding:8px 14px;
+  overflow-wrap:anywhere;
+}
+
+.delete{
+  color:#ff6961;
+  background:transparent;
+}
+
+.wheelBox{
+  position:relative;
+  width:100%;
+  max-width:320px;
+  margin:35px auto;
+}
+
+canvas{
+  width:100%;
+  border-radius:50%;
+  display:block;
+  transition:transform 4s cubic-bezier(.12,.65,.12,1);
+}
+
+.pointer{
+  position:absolute;
+  top:-10px;
+  left:calc(50% - 13px);
+  border-left:13px solid transparent;
+  border-right:13px solid transparent;
+  border-top:28px solid white;
+  z-index:2;
+}
+
+.spin{
+  width:100%;
+  background:white;
+  color:black;
+}
+
+button:disabled{
+  opacity:.4;
+  cursor:default;
+}
+
+#result{
+  text-align:center;
+  font-size:28px;
+  font-weight:700;
+  margin-top:25px;
+  overflow-wrap:anywhere;
+}
+
+.clear{
+  background:transparent;
+  color:#ff6961;
+  width:100%;
+  margin-top:10px;
+}
+
+.removeWinner{
+  background:#ff453a;
+  color:white;
+  width:100%;
+  margin-top:18px;
+}
+
+[hidden]{
+  display:none!important;
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<h1>Random Wheel</h1>
+<p>Deja que la suerte decida.</p>
+
+<div class="panel">
+  <div class="entry">
+    <input id="input" placeholder="Escribe una opción">
+    <button class="add" id="add">Añadir</button>
+  </div>
+
+  <div id="options"></div>
+
+  <button class="clear" id="clear">
+    Borrar todas las opciones
+  </button>
+</div>
+
+<div class="wheelBox">
+  <div class="pointer"></div>
+  <canvas id="wheel" width="640" height="640"></canvas>
+</div>
+
+<button class="spin" id="spin">
+  Girar ruleta
+</button>
+
+<div id="result" aria-live="polite"></div>
+
+<button class="removeWinner" id="removeWinner" hidden>
+  Eliminar opción ganadora
+</button>
+
+</main>
+
+<script>
+const input=document.getElementById("input");
+const canvas=document.getElementById("wheel");
+const ctx=canvas.getContext("2d");
+const spin=document.getElementById("spin");
+const result=document.getElementById("result");
+const add=document.getElementById("add");
+const clear=document.getElementById("clear");
+const removeWinner=document.getElementById("removeWinner");
+
+let options=[];
+
+try{
+  const saved=JSON.parse(
+    localStorage.getItem("randomWheelOptions")
+  );
+
+  if(Array.isArray(saved)){
+    options=saved.filter(x=>typeof x==="string");
+  }
+}catch{}
+
+let rotation=0;
+let spinning=false;
+let winnerIndex=null;
+
+const colors=[
+  "#3478F6",
+  "#FF6482",
+  "#30B879",
+  "#FF9F0A",
+  "#9259D9",
+  "#24AFC5",
+  "#E65C45",
+  "#5975B5"
+];
+
+function save(){
+  try{
+    localStorage.setItem(
+      "randomWheelOptions",
+      JSON.stringify(options)
+    );
+  }catch{}
+}
+
+function resetResult(){
+  winnerIndex=null;
+  result.textContent="";
+  removeWinner.hidden=true;
+}
+
+function draw(){
+  ctx.clearRect(0,0,640,640);
+
+  if(!options.length){
+    ctx.fillStyle="#303035";
+    ctx.beginPath();
+    ctx.arc(320,320,315,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle="white";
+    ctx.font="28px sans-serif";
+    ctx.textAlign="center";
+    ctx.fillText("Añade opciones",320,330);
+    return;
+  }
+
+  const slice=Math.PI*2/options.length;
+
+  options.forEach((option,i)=>{
+    const start=i*slice-Math.PI/2;
+    const end=start+slice;
+
+    ctx.beginPath();
+    ctx.moveTo(320,320);
+    ctx.arc(320,320,315,start,end);
+    ctx.closePath();
+
+    ctx.fillStyle=colors[i%colors.length];
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(320,320);
+    ctx.rotate(start+slice/2);
+    ctx.textAlign="right";
+    ctx.textBaseline="middle";
+    ctx.fillStyle="white";
+    ctx.font="bold 24px sans-serif";
+
+    const text=option.length>19
+      ?option.slice(0,18)+"…"
+      :option;
+
+    ctx.fillText(text,285,0,240);
+    ctx.restore();
+  });
+
+  ctx.beginPath();
+  ctx.arc(320,320,32,0,Math.PI*2);
+  ctx.fillStyle="white";
+  ctx.fill();
+}
+
+function render(){
+  const list=document.getElementById("options");
+  list.replaceChildren();
+
+  options.forEach((option,i)=>{
+    const row=document.createElement("div");
+    row.className="option";
+
+    const text=document.createElement("span");
+    text.textContent=option;
+
+    const button=document.createElement("button");
+    button.className="delete";
+    button.textContent="✕";
+    button.disabled=spinning;
+
+    button.onclick=()=>{
+      if(spinning)return;
+
+      options.splice(i,1);
+      resetResult();
+      save();
+      render();
+    };
+
+    row.append(text,button);
+    list.append(row);
+  });
+
+  spin.disabled=spinning||options.length<2;
+  add.disabled=spinning;
+  clear.disabled=spinning||!options.length;
+  input.disabled=spinning;
+
+  removeWinner.hidden=
+    spinning||winnerIndex===null;
+
+  draw();
+}
+
+function addOption(){
+  if(spinning)return;
+
+  const value=input.value.trim();
+  if(!value)return;
+
+  options.push(value);
+  input.value="";
+
+  resetResult();
+  save();
+  render();
+  input.focus();
+}
+
+add.onclick=addOption;
+
+input.addEventListener("keydown",e=>{
+  if(e.key==="Enter")addOption();
+});
+
+clear.onclick=()=>{
+  if(spinning)return;
+
+  options=[];
+  resetResult();
+  save();
+  render();
+};
+
+removeWinner.onclick=()=>{
+  if(spinning||winnerIndex===null)return;
+
+  const removed=options[winnerIndex];
+
+  options.splice(winnerIndex,1);
+  winnerIndex=null;
+
+  result.textContent="Eliminada: "+removed;
+
+  removeWinner.hidden=true;
+
+  save();
+  render();
+};
+
+spin.onclick=()=>{
+  if(spinning||options.length<2)return;
+
+  resetResult();
+  spinning=true;
+  result.textContent="Girando…";
+  render();
+
+  const winner=Math.floor(
+    Math.random()*options.length
+  );
+
+  const slice=360/options.length;
+
+  const target=
+    (360-(winner+0.5)*slice)%360;
+
+  const current=rotation%360;
+
+  const difference=
+    (target-current+360)%360;
+
+  rotation+=1800+difference;
+
+  canvas.style.transform=
+    `rotate(${rotation}deg)`;
+
+  setTimeout(()=>{
+    winnerIndex=winner;
+
+    result.textContent="🎉 "+options[winner];
+
+    spinning=false;
+    render();
+  },4050);
+};
+
+render();
+</script>
+
+</body>
+</html>
